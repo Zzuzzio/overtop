@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Banner Generator Pro v6 - FIXED BOTH</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+    :root { --primary: #28a745; --secondary: #007bff; --bg: #1a1a1a; --panel: #2d2d2d; }
+    body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: #eee; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .admin-panel { background: var(--panel); padding: 15px 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); z-index: 100; flex-shrink: 0; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+    .tab-btn { background: #444; border: none; color: #ccc; padding: 8px 15px; cursor: pointer; border-radius: 4px; }
+    .tab-btn.active { background: var(--primary); color: white; }
+    .controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+    .input-group { display: flex; flex-direction: column; }
+    label { font-size: 11px; margin-bottom: 4px; color: #aaa; text-transform: uppercase; }
+    input { background: #444; border: 1px solid #555; color: #fff; padding: 6px; border-radius: 4px; font-size: 13px; }
+    .actions { margin-top: 15px; border-top: 1px solid #444; padding-top: 15px; display: flex; gap: 10px; }
+    button.main-btn { background: var(--primary); color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }
+    button.sec-btn { background: var(--secondary); color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }
+    #preview-viewport { flex-grow: 1; display: flex; align-items: center; justify-content: center; background: #111; overflow: auto; padding: 40px; }
+    #preview-viewport.preview-fullwidth { padding: 0; align-items: stretch; justify-content: stretch; }
+    #preview-viewport.preview-fullwidth #preview-container { width: 100% !important; }
+    #preview-container { background: #000; position: relative; overflow: hidden; }
+    .input-group.has-error input[type="file"] { border-color: #e74c3c; box-shadow: 0 0 0 1px rgba(231, 76, 60, 0.35); }
+    .input-group.has-success input[type="file"] { border-color: #28a745; box-shadow: 0 0 0 1px rgba(40, 167, 69, 0.35); }
+    .file-req { font-size: 10px; color: #777; margin-top: 3px; line-height: 1.4; }
+    .file-status { font-size: 12px; margin-top: 6px; line-height: 1.45; min-height: 18px; }
+    .file-status.hint { color: #888; }
+    .file-status.ok { color: #51cf66; }
+    .file-status.err { color: #ff8787; }
+    .file-status strong { font-weight: 600; }
+    .validation-banner { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: rgba(231, 76, 60, 0.12); border: 1px solid rgba(231, 76, 60, 0.35); color: #ffb4b4; font-size: 12px; line-height: 1.5; }
+    .validation-banner.visible { display: block; }
+    .validation-banner ul { margin: 6px 0 0 18px; padding: 0; }
+    .format-disclaimer { margin-top: 12px; padding: 10px 14px; border-radius: 6px; background: rgba(255, 193, 7, 0.1); border: 1px solid rgba(255, 193, 7, 0.35); color: #f0d78c; font-size: 12px; line-height: 1.55; }
+    .format-disclaimer strong { color: #ffd966; font-weight: 600; }
+    button.main-btn:disabled, button.sec-btn:disabled, button.share-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.share-btn { background: #6f42c1; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }
+    .share-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 200; align-items: center; justify-content: center; padding: 20px; }
+    .share-modal.visible { display: flex; }
+    .share-modal-box { background: #2d2d2d; border-radius: 10px; padding: 24px; width: min(520px, 100%); box-shadow: 0 16px 48px rgba(0,0,0,.5); }
+    .share-modal-box h3 { margin: 0 0 8px; font-size: 18px; }
+    .share-modal-note { margin: 0 0 16px; color: #aaa; font-size: 13px; }
+    .share-url-row { display: flex; gap: 8px; }
+    .share-url-row input { flex: 1; background: #1a1a1a; border: 1px solid #555; color: #eee; padding: 10px; border-radius: 5px; font-size: 13px; }
+    .share-modal-actions { margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end; }
+    .share-modal-actions button { border: none; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .share-copy-btn { background: var(--primary); color: #fff; }
+    .share-close-btn { background: #555; color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="admin-panel">
+    <div class="tabs" id="format-tabs"></div>
+    <div class="controls-grid">
+        <div class="input-group" id="bgInputGroup">
+            <label>Фон (изображение)</label>
+            <input type="file" id="bgInput" accept="image/*">
+            <div class="file-req" id="bgReq"></div>
+            <div class="file-status hint" id="bgStatus">Файл не выбран</div>
+        </div>
+        <div class="input-group" id="vidInputGroup">
+            <label>Видео (MP4)</label>
+            <input type="file" id="vidInput" accept="video/mp4">
+            <div class="file-req" id="vidReq"></div>
+            <div class="file-status hint" id="vidStatus">Файл не выбран</div>
+        </div>
+    </div>
+    <div class="format-disclaimer" id="formatDisclaimer"></div>
+    <div class="validation-banner" id="validationBanner"></div>
+    <div class="actions">
+        <button class="main-btn" onclick="downloadHTML()">Скачать HTML</button>
+        <button class="sec-btn" onclick="downloadZip()">Скачать ZIP-архив</button>
+        <button class="share-btn" id="shareBtn" onclick="sharePreview()" disabled>Поделиться</button>
+    </div>
+</div>
+
+<div id="shareModal" class="share-modal">
+    <div class="share-modal-box">
+        <h3>Ссылка для клиента</h3>
+        <p class="share-modal-note" id="shareModalNote">Действует 24 часа</p>
+        <div class="share-url-row">
+            <input type="text" id="shareUrlInput" readonly>
+            <button class="share-copy-btn" onclick="copyShareUrl()">Копировать</button>
+        </div>
+        <div class="share-modal-actions">
+            <button class="share-close-btn" onclick="closeShareModal()">Закрыть</button>
+        </div>
+    </div>
+</div>
+
+<div id="preview-viewport">
+    <div id="preview-container"></div>
+</div>
+
+<script>
+let currentFormat = 'overtop_desktop';
+const formatData = {
+    'overtop_desktop': { bg: null, vid: null, bgFile: null, vidFile: null },
+    'overtop_mobile': { bg: null, vid: null, bgFile: null, vidFile: null }
+};
+
+const FILE_RULES = {
+    overtop_desktop: {
+        bg: { width: 2560, height: 500, maxBytes: 300 * 1024, label: 'фон' },
+        vid: { width: 480, height: 270, maxBytes: 3 * 1024 * 1024, label: 'видео' }
+    },
+    overtop_mobile: {
+        bg: { width: 1280, height: 720, maxBytes: 300 * 1024, label: 'фон' },
+        vid: { width: 1280, height: 720, maxBytes: 10 * 1024 * 1024, label: 'видео' }
+    }
+};
+
+const fileValidation = {
+    overtop_desktop: { bg: null, vid: null },
+    overtop_mobile: { bg: null, vid: null }
+};
+
+const DISCLAIMERS = {
+    overtop_desktop: 'Обязательно проверьте набивку и юридическую информацию о рекламодателе. Она должна содержаться на фоновом изображении и <strong>НЕ ДОЛЖНА</strong> быть на видео.',
+    overtop_mobile: 'Обязательно проверьте набивку и юридическую информацию о рекламодателе. Она должна содержаться <strong>И</strong> на фоновом изображении <strong>И</strong> на видео.'
+};
+
+function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' Б';
+    if (bytes < 1024 * 1024) return (Math.round(bytes / 102.4) / 10).toString().replace('.0', '') + ' КБ';
+    return (Math.round(bytes / 104857.6) / 10).toString().replace('.0', '') + ' МБ';
+}
+
+function ruleHint(type) {
+    const r = FILE_RULES[currentFormat][type];
+    return r.width + '×' + r.height + ' px, не более ' + formatBytes(r.maxBytes);
+}
+
+function getImageDimensions(file) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve({ width: img.naturalWidth, height: img.naturalHeight }); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать изображение')); };
+        img.src = url;
+    });
+}
+
+function getVideoDimensions(file) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const video = document.createElement('video');
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => {
+            const dims = { width: video.videoWidth, height: video.videoHeight };
+            URL.revokeObjectURL(url);
+            resolve(dims);
+        };
+        video.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать видео')); };
+        video.src = url;
+    });
+}
+
+function validateImageFile(file) {
+    const rules = FILE_RULES[currentFormat].bg;
+    const errors = [];
+    if (file.size > rules.maxBytes) {
+        errors.push('вес ' + formatBytes(file.size) + ' — максимум ' + formatBytes(rules.maxBytes));
+    }
+    return getImageDimensions(file).then(dims => {
+        if (dims.width !== rules.width || dims.height !== rules.height) {
+            errors.push('размер ' + dims.width + '×' + dims.height + ' — нужно ' + rules.width + '×' + rules.height);
+        }
+        return { ok: errors.length === 0, errors, dims, size: file.size, name: file.name };
+    });
+}
+
+function validateVideoFile(file) {
+    const rules = FILE_RULES[currentFormat].vid;
+    const errors = [];
+    if (file.size > rules.maxBytes) {
+        errors.push('вес ' + formatBytes(file.size) + ' — максимум ' + formatBytes(rules.maxBytes));
+    }
+    return getVideoDimensions(file).then(dims => {
+        if (dims.width !== rules.width || dims.height !== rules.height) {
+            errors.push('размер ' + dims.width + '×' + dims.height + ' — нужно ' + rules.width + '×' + rules.height);
+        }
+        return { ok: errors.length === 0, errors, dims, size: file.size, name: file.name };
+    });
+}
+
+function setInputStatus(type, result) {
+    const group = document.getElementById(type + 'InputGroup');
+    const status = document.getElementById(type + 'Status');
+    group.classList.remove('has-error', 'has-success');
+
+    if (!result) {
+        status.className = 'file-status hint';
+        status.textContent = 'Файл не выбран';
+        return;
+    }
+
+    if (result.ok) {
+        group.classList.add('has-success');
+        status.className = 'file-status ok';
+        status.innerHTML = '<strong>✓</strong> ' + result.name + ' · ' + result.dims.width + '×' + result.dims.height + ' · ' + formatBytes(result.size);
+    } else {
+        group.classList.add('has-error');
+        status.className = 'file-status err';
+        status.innerHTML = '<strong>✗</strong> ' + result.name + '<br>' + result.errors.map(e => '· ' + e).join('<br>');
+    }
+}
+
+function updateRequirementsHints() {
+    document.getElementById('bgReq').textContent = 'Требования: ' + ruleHint('bg');
+    document.getElementById('vidReq').textContent = 'Требования: ' + ruleHint('vid');
+    document.getElementById('formatDisclaimer').innerHTML = DISCLAIMERS[currentFormat];
+    setInputStatus('bg', fileValidation[currentFormat].bg);
+    setInputStatus('vid', fileValidation[currentFormat].vid);
+    updateValidationBanner();
+    updateDownloadButtons();
+}
+
+function updateValidationBanner() {
+    const banner = document.getElementById('validationBanner');
+    const issues = [];
+    ['bg', 'vid'].forEach(type => {
+        const v = fileValidation[currentFormat][type];
+        if (v && !v.ok) {
+            const label = FILE_RULES[currentFormat][type].label;
+            issues.push('<li><strong>' + label + '</strong>: ' + v.errors.join('; ') + '</li>');
+        }
+    });
+    if (!issues.length) {
+        banner.classList.remove('visible');
+        banner.innerHTML = '';
+        return;
+    }
+    banner.classList.add('visible');
+    banner.innerHTML = 'Исправьте файлы перед скачиванием:<ul>' + issues.join('') + '</ul>';
+}
+
+function hasValidationErrors() {
+    const v = fileValidation[currentFormat];
+    return (v.bg && !v.bg.ok) || (v.vid && !v.vid.ok);
+}
+
+function canDownload() {
+    const data = formatData[currentFormat];
+    const v = fileValidation[currentFormat];
+    return data.bgFile && data.vidFile && v.bg && v.bg.ok && v.vid && v.vid.ok;
+}
+
+function updateDownloadButtons() {
+    const ok = canDownload();
+    document.querySelectorAll('.actions button').forEach(btn => { btn.disabled = !ok; });
+}
+
+// SVG лежат рядом с index.html на сервере
+const ASSET_FILES = {
+    play: 'play.svg',
+    soundOff: 'sound_off.svg',
+    soundOn: 'sound_on.svg'
+};
+
+async function fetchLocalSvg(filename) {
+    const res = await fetch(filename);
+    if (!res.ok) throw new Error('Не найден файл ' + filename + ' — положите play.svg, sound_off.svg и sound_on.svg рядом с banner-generator.html');
+    return res.blob();
+}
+
+async function fetchLocalSvgDataUri(filename) {
+    const blob = await fetchLocalSvg(filename);
+    const text = await blob.text();
+    return 'data:image/svg+xml,' + encodeURIComponent(text);
+}
+
+async function loadEmbeddedAssets() {
+    const [play, soundOff, soundOn] = await Promise.all([
+        fetchLocalSvgDataUri(ASSET_FILES.play),
+        fetchLocalSvgDataUri(ASSET_FILES.soundOff),
+        fetchLocalSvgDataUri(ASSET_FILES.soundOn)
+    ]);
+    return { play, soundOff, soundOn };
+}
+
+function buildExportContent({ zipPaths = false, assets = ASSET_FILES } = {}) {
+    const data = formatData[currentFormat];
+    const config = FORMATS[currentFormat];
+    const bg = zipPaths ? 'image.jpg' : (data.bg || '');
+    const vid = zipPaths ? 'video.mp4' : (data.vid || '');
+    return config.render(bg, vid, assets);
+}
+
+const FORMATS = {
+    'overtop_desktop': {
+        name: 'Овертоп Десктоп',
+        width: '100%', height: 500,
+        render: (bg, vid, assets = ASSET_FILES) => `
+<div id="main_container" style="width: 100%; height:500px; position:relative;">
+    <div id="video_container" style="width: 850px; margin: 0 auto; height: 500px; position: relative; margin-bottom: -500px;">
+        <div class="video_box" style="top:58px; width: 480px; height: 270px; position: absolute; z-index:10;">
+            <div id="sound_btn" onclick="Sound_Toggle()" style="right: 12px; bottom: 12px; position: absolute; z-index: 20; cursor:pointer;">
+                <img id="sound_icon" src="${assets.soundOff}" alt="" style="width: 26px; height: auto; display: block;">
+            </div>
+            <video id="videofile" muted loop src="${vid}" style="width: 100%; height:auto; border-radius: 15px; display:block;"></video>
+        </div>
+    </div>
+    <div id="banner" style="width: 100%; position: absolute; height: 500px; top:0; left:0; z-index:1;">
+        <a href="%banner.reference_user1%" target="%banner.target%">
+            <img class="image" src="${bg}" style="width: auto; height: 500px; margin: 0 auto; position: absolute; left: 50% !important; transform: translate(-50%) !important; display:block;">
+        </a>
+    </div>
+</div>`
+    },
+
+    'overtop_mobile': {
+        name: 'Овертоп Мобайл',
+        width: 375, height: 667,
+        render: (bg, vid, assets = ASSET_FILES) => `
+<style>
+  #main_container { width: 100%; position: relative; overflow: hidden; background: #000; }
+  .banner { width: 100%; position: relative; z-index: 1; }
+  .banner img { width: 100%; height: auto; display: block; }
+
+  #videofile {
+    display: none !important;
+    width: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+  }
+
+  #play_btn {
+    display: block !important;
+    width: 21%;
+    height: 21%;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    position: absolute;
+    cursor: pointer;
+  }
+  .icon_play { width: 100%; height: 100%; object-fit: contain; }
+
+  #sound_btn {
+    display: none !important;
+    right: 5%;
+    bottom: 5%;
+    z-index: 10;
+    position: absolute;
+    cursor: pointer;
+  }
+  #sound_icon { width: 30px; height: 30px; }
+</style>
+
+<div id="main_container">
+  <div class="banner">
+    <a href="%banner.reference_user1%" target="%banner.target%">
+      <img src="${bg}">
+    </a>
+  </div>
+
+  <video id="videofile" src="${vid}" playsinline webkit-playsinline onclick="PlayPause_Toggle()"></video>
+
+  <div id="play_btn" onclick="PlayVideo()">
+    <img class="icon_play" src="${assets.play}" alt="">
+  </div>
+
+  <div id="sound_btn" onclick="Sound_Toggle()">
+    <img id="sound_icon" src="${assets.soundOff}" alt="">
+  </div>
+</div>`
+    }
+};
+
+// --- UI Logic ---
+const tabsContainer = document.getElementById('format-tabs');
+const previewContainer = document.getElementById('preview-container');
+
+Object.keys(FORMATS).forEach(key => {
+    const btn = document.createElement('button');
+    btn.className = `tab-btn ${key === currentFormat ? 'active' : ''}`;
+    btn.innerText = FORMATS[key].name;
+    btn.onclick = () => switchFormat(key);
+    btn.id = `tab-${key}`;
+    tabsContainer.appendChild(btn);
+});
+
+async function switchFormat(key) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(`tab-${key}`).classList.add('active');
+    currentFormat = key;
+    updateRequirementsHints();
+    updatePreview();
+}
+
+function updatePreview() {
+    const config = FORMATS[currentFormat];
+    const data = formatData[currentFormat];
+    const viewport = document.getElementById('preview-viewport');
+    if (currentFormat === 'overtop_desktop') {
+        viewport.classList.add('preview-fullwidth');
+        previewContainer.style.width = '100%';
+    } else {
+        viewport.classList.remove('preview-fullwidth');
+        previewContainer.style.width = typeof config.width === 'number' ? config.width + 'px' : config.width;
+    }
+    previewContainer.style.height = config.height + 'px';
+
+    if (!data.bg && !data.vid) {
+        previewContainer.innerHTML = `<div style="padding:50px; color:#666;">Upload files to start</div>`;
+        return;
+    }
+
+    const bg = data.bg || "https://via.placeholder.com/1280x500?text=No+Image";
+    const vid = data.vid || "";
+    previewContainer.innerHTML = config.render(bg, vid, ASSET_FILES);
+    initPreviewScripts();
+}
+
+function initPreviewScripts() {
+    const vid = document.getElementById('videofile');
+    if (!vid) return;
+
+    if (currentFormat === 'overtop_desktop') {
+        const soundIcon = document.getElementById('sound_icon');
+
+        window.Sound_Toggle = window.Sound_Toogle = () => {
+            vid.muted = !vid.muted;
+            if (soundIcon) {
+                soundIcon.src = vid.muted ? ASSET_FILES.soundOff : ASSET_FILES.soundOn;
+            }
+        };
+
+        if (soundIcon) soundIcon.src = ASSET_FILES.soundOff;
+        setTimeout(() => { vid.play().catch(e => console.log("Autoplay blocked")); }, 1000);
+        return;
+    }
+
+    if (currentFormat === 'overtop_mobile') {
+        const playBtn = document.getElementById('play_btn');
+        const soundBtn = document.getElementById('sound_btn');
+        const soundIcon = document.getElementById('sound_icon');
+        const assets = ASSET_FILES;
+
+        function showVideoState() {
+            vid.style.setProperty('display', 'block', 'important');
+            playBtn.style.setProperty('display', 'none', 'important');
+            soundBtn.style.setProperty('display', 'block', 'important');
+            if (soundIcon) soundIcon.src = assets.soundOn;
+        }
+
+        function showBannerState() {
+            vid.pause();
+            vid.currentTime = 0;
+            vid.style.setProperty('display', 'none', 'important');
+            playBtn.style.setProperty('display', 'block', 'important');
+            soundBtn.style.setProperty('display', 'none', 'important');
+            if (soundIcon) soundIcon.src = assets.soundOff;
+        }
+
+        window.PlayVideo = () => {
+            vid.muted = false;
+            showVideoState();
+            vid.play().catch(() => {});
+        };
+
+        window.PlayPause_Toggle = window.PlayPause_Toogle = () => {
+            if (vid.paused) vid.play().catch(() => {});
+            else vid.pause();
+        };
+
+        window.Sound_Toggle = window.Sound_Toogle = () => {
+            vid.muted = !vid.muted;
+            if (soundIcon) {
+                soundIcon.src = vid.muted ? assets.soundOff : assets.soundOn;
+            }
+        };
+
+        vid.onended = showBannerState;
+        showBannerState();
+    }
+}
+
+// --- File Handling ---
+const fileToBase64 = file => new Promise((res) => {
+    const r = new FileReader(); r.readAsDataURL(file);
+    r.onload = () => res(r.result);
+});
+
+async function handleFileInput(type, file, inputEl) {
+    if (!file) return;
+
+    const validate = type === 'bg' ? validateImageFile : validateVideoFile;
+    let result;
+    try {
+        result = await validate(file);
+    } catch (err) {
+        result = { ok: false, errors: [err.message || 'Ошибка чтения файла'], name: file.name, dims: { width: '?', height: '?' }, size: file.size };
+    }
+
+    fileValidation[currentFormat][type] = result;
+    setInputStatus(type, result);
+    updateValidationBanner();
+
+    if (!result.ok) {
+        inputEl.value = '';
+        updateDownloadButtons();
+        return;
+    }
+
+    const data = formatData[currentFormat];
+    if (type === 'bg') {
+        data.bgFile = file;
+        data.bg = await fileToBase64(file);
+    } else {
+        data.vidFile = file;
+        data.vid = await fileToBase64(file);
+    }
+    updateDownloadButtons();
+    updatePreview();
+}
+
+document.getElementById('bgInput').onchange = (e) => handleFileInput('bg', e.target.files[0], e.target);
+document.getElementById('vidInput').onchange = (e) => handleFileInput('vid', e.target.files[0], e.target);
+
+function getFinalHTML(content, assets = ASSET_FILES) {
+    const isMobile = currentFormat === 'overtop_mobile';
+
+    return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title></title>
+<script src="http://code.jquery.com/jquery-1.11.0.min.js"><\/script>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; }
+  ${isMobile ? `
+  #main_container { width: 100%; position: relative; overflow: hidden; background: #000; }
+  .banner { width: 100%; position: relative; z-index: 1; }
+  .banner img { width: 100%; height: auto; display: block; }
+  #videofile { display: none !important; width: 100%; position: absolute; top: 0; left: 0; z-index: 2; }
+  #play_btn { display: block !important; width: 21%; height: 21%; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; position: absolute; cursor: pointer; }
+  .icon_play { width: 100%; height: 100%; object-fit: contain; }
+  #sound_btn { display: none !important; right: 5%; bottom: 5%; z-index: 10; position: absolute; cursor: pointer; }
+  #sound_icon { width: 30px; height: 30px; }
+  ` : `
+  #sound_btn { cursor: pointer; }
+  #sound_icon { width: 26px; height: auto; display: block; }
+  `}
+</style>
+</head>
+<body>
+${content}
+<script>
+  var vid = document.getElementById("videofile");
+  ${isMobile ? `
+  function showVideoState() {
+    vid.style.setProperty("display", "block", "important");
+    document.getElementById("play_btn").style.setProperty("display", "none", "important");
+    document.getElementById("sound_btn").style.setProperty("display", "block", "important");
+    document.getElementById("sound_icon").src = "${assets.soundOn}";
+  }
+  function showBannerState() {
+    vid.pause();
+    vid.currentTime = 0;
+    vid.style.setProperty("display", "none", "important");
+    document.getElementById("play_btn").style.setProperty("display", "block", "important");
+    document.getElementById("sound_btn").style.setProperty("display", "none", "important");
+    document.getElementById("sound_icon").src = "${assets.soundOff}";
+  }
+  function PlayVideo() {
+    vid.muted = false;
+    showVideoState();
+    vid.play().catch(function() {});
+  }
+  function PlayPause_Toggle() {
+    if (vid.paused) vid.play().catch(function() {});
+    else vid.pause();
+  }
+  function Sound_Toggle() {
+    vid.muted = !vid.muted;
+    document.getElementById("sound_icon").src = vid.muted ? "${assets.soundOff}" : "${assets.soundOn}";
+  }
+  vid.onended = showBannerState;
+  showBannerState();
+  ` : `
+  function Sound_Toggle() {
+    vid.muted = !vid.muted;
+    document.getElementById("sound_icon").src = vid.muted ? "${assets.soundOff}" : "${assets.soundOn}";
+  }
+  setTimeout(function() { vid.play().catch(function(e){}); }, 1000);
+  `}
+<\/script>
+</body>
+</html>`;
+}
+
+function downloadHTML() {
+  if (!canDownload()) return alert("Загрузите файлы, соответствующие требованиям формата.");
+  const data = formatData[currentFormat];
+  loadEmbeddedAssets()
+    .then(assets => {
+      const content = buildExportContent({ assets });
+      const blob = new Blob([getFinalHTML(content, assets)], {type: 'text/html'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentFormat}.html`;
+      a.click();
+    })
+    .catch(err => alert(err.message));
+}
+
+async function downloadZip() {
+    if (!canDownload()) return alert("Загрузите файлы, соответствующие требованиям формата.");
+    const data = formatData[currentFormat];
+
+    let playBlob, soundOffBlob, soundOnBlob;
+    try {
+        [playBlob, soundOffBlob, soundOnBlob] = await Promise.all([
+            fetchLocalSvg(ASSET_FILES.play),
+            fetchLocalSvg(ASSET_FILES.soundOff),
+            fetchLocalSvg(ASSET_FILES.soundOn)
+        ]);
+    } catch (err) {
+        return alert(err.message);
+    }
+
+    const zip = new JSZip();
+    const htmlBody = buildExportContent({ zipPaths: true });
+
+    zip.file("index.html", getFinalHTML(htmlBody));
+    if (data.bgFile) zip.file("image.jpg", data.bgFile);
+    if (data.vidFile) zip.file("video.mp4", data.vidFile);
+    zip.file(ASSET_FILES.play, playBlob);
+    zip.file(ASSET_FILES.soundOff, soundOffBlob);
+    zip.file(ASSET_FILES.soundOn, soundOnBlob);
+
+    const content = await zip.generateAsync({type:"blob"});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(content); a.download = `${currentFormat}.zip`; a.click();
+}
+
+async function sharePreview() {
+    if (!canDownload()) return alert('Загрузите файлы, соответствующие требованиям формата.');
+    const data = formatData[currentFormat];
+    if (!data.bg || !data.vid) return alert('Загрузите фон и видео.');
+
+    const btn = document.getElementById('shareBtn');
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Создаём ссылку…';
+
+    try {
+        const fd = new FormData();
+        fd.append('format', currentFormat);
+        fd.append('bg', dataUrlToBlob(data.bg), 'image.jpg');
+        fd.append('vid', dataUrlToBlob(data.vid), 'video.mp4');
+
+        const res = await fetch('api/share.php', { method: 'POST', body: fd });
+        const text = await res.text();
+        let json;
+        try {
+            json = JSON.parse(text);
+        } catch (e) {
+            throw new Error('Ошибка сервера. Проверьте лимиты загрузки PHP или права на папку shares.');
+        }
+        if (!json.ok) throw new Error(json.error || 'Не удалось создать ссылку');
+        document.getElementById('shareUrlInput').value = json.url;
+        document.getElementById('shareModalNote').textContent = 'Ссылка действует до ' + (json.expiresAtText || '') + ' (24 часа)';
+        document.getElementById('shareModal').classList.add('visible');
+    } catch (err) {
+        alert(err.message || 'Ошибка при создании ссылки');
+    } finally {
+        btn.textContent = prevText;
+        updateDownloadButtons();
+    }
+}
+
+function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = parts[0].match(/:(.*?);/)[1];
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+}
+
+function closeShareModal() {
+    document.getElementById('shareModal').classList.remove('visible');
+}
+
+async function copyShareUrl() {
+    const input = document.getElementById('shareUrlInput');
+    try {
+        await navigator.clipboard.writeText(input.value);
+    } catch (e) {
+        input.select();
+        document.execCommand('copy');
+    }
+    const btn = document.querySelector('.share-copy-btn');
+    const prev = btn.textContent;
+    btn.textContent = 'Скопировано!';
+    setTimeout(() => { btn.textContent = prev; }, 1500);
+}
+
+updateRequirementsHints();
+updatePreview();
+</script>
+</body>
+</html>
